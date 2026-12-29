@@ -57,6 +57,23 @@
     return true;
   }
 
+  function storeDraft(caseFile, draft) {
+    if (!caseFile || !draft || typeof draft.id !== 'string' || !draft.id ||
+        typeof draft.text !== 'string' || !draft.text.trim() ||
+        !Array.isArray(caseFile.drafts)) return false;
+    if (caseFile.drafts.some((item) => item.id === draft.id)) return false;
+    caseFile.drafts.push({ ...draft });
+    return true;
+  }
+
+  function removeDraft(caseFile, id) {
+    if (!caseFile || !Array.isArray(caseFile.drafts)) return false;
+    const index = caseFile.drafts.findIndex((item) => item.id === id);
+    if (index < 0) return false;
+    caseFile.drafts.splice(index, 1);
+    return true;
+  }
+
   function preflightStoredData() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -92,6 +109,7 @@
     if (typeof window.render !== 'function' || typeof window.save !== 'function') return;
 
     const originalRender = window.render;
+    const originalMakeDraft = window.makeDraft;
     const navigation = document.getElementById('nav');
     const analysisButton = document.createElement('button');
     analysisButton.type = 'button';
@@ -167,6 +185,43 @@
         }
         partySelect.innerHTML = '<option value="">غير مربوط / لم يسجل الطرف</option>' +
           current.parties.map((party) => `<option value="${safe(party.id)}">${safe(party.name || 'طرف دون اسم')} — ${safe(party.role || '')}</option>`).join('');
+      }
+
+      function renderDraftLibrary() {
+        if (page !== 'drafts') return;
+        const current = window.active();
+        const output = document.getElementById('draftout');
+        if (!current || !output) return;
+        let section = document.getElementById('saved-drafts');
+        if (!section) {
+          section = document.createElement('div');
+          section.id = 'saved-drafts';
+          section.className = 'section card';
+          output.after(section);
+        }
+        const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[character]);
+        section.innerHTML = `<h3>المسودات المحفوظة في هذه القضية</h3>${current.drafts.length
+          ? `<div class="list">${current.drafts.slice().reverse().map((draft) => `<div class="item"><div><strong>${safe(draft.title || 'مسودة')}</strong><div class="muted">${safe(draft.created || '')} · ${safe(draft.recipient || '')}</div></div><div class="actions"><button type="button" class="btn light" data-open-draft="${safe(draft.id)}">فتح</button><button type="button" class="btn danger" data-remove-draft="${safe(draft.id)}">حذف</button></div></div>`).join('')}</div>`
+          : '<div class="empty">لا توجد مسودات محفوظة لهذه القضية.</div>'}`;
+        section.querySelectorAll('[data-open-draft]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const draft = current.drafts.find((item) => item.id === button.dataset.openDraft);
+            if (draft) output.textContent = draft.text;
+          });
+        });
+        section.querySelectorAll('[data-remove-draft]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const id = button.dataset.removeDraft;
+            if (!window.confirm('حذف هذه المسودة المحفوظة من القضية؟')) return;
+            const index = current.drafts.findIndex((item) => item.id === id);
+            if (index < 0) return;
+            const [removed] = current.drafts.splice(index, 1);
+            if (window.save()) window.render();
+            else current.drafts.splice(index, 0, removed);
+          });
+        });
       }
 
       const evidenceForm = document.getElementById('evform');
@@ -348,7 +403,42 @@
       enhanceCasesPage();
       enhanceAssociationFields();
       renderAnalysisPage();
+      renderDraftLibrary();
     };
+
+    if (typeof originalMakeDraft === 'function') {
+      window.makeDraft = function () {
+        originalMakeDraft();
+        const current = window.active();
+        const output = document.getElementById('draftout');
+        if (!current || !output) return;
+        const type = document.getElementById('dtype')?.value || '';
+        const titles = {
+          complaint: 'شكوى جنائية',
+          investigation: 'طلب تحقيق',
+          evidence: 'مذكرة أدلة',
+          comment: 'تعقيب'
+        };
+        const draft = {
+          id: globalThis.crypto?.randomUUID?.() || `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          type,
+          title: titles[type] || 'محرر جنائي',
+          recipient: document.getElementById('recipient')?.value || '',
+          requests: document.getElementById('requests')?.value || '',
+          text: output.textContent,
+          created: new Date().toISOString()
+        };
+        if (!storeDraft(current, draft)) {
+          window.alert('تعذر حفظ المسودة؛ لم تُضف إلى القضية.');
+          return;
+        }
+        if (!window.save()) {
+          removeDraft(current, draft.id);
+          return;
+        }
+        renderDraftLibrary();
+      };
+    }
 
     window.restore = function (event) {
       const file = event.target.files?.[0];
@@ -390,6 +480,8 @@
   }
 
   preflightStoredData();
-  window.CriminalEnhancements = Object.freeze({ validDatabase, normalizeDatabase, archiveCase, restoreCase });
+  window.CriminalEnhancements = Object.freeze({
+    validDatabase, normalizeDatabase, archiveCase, restoreCase, storeDraft, removeDraft
+  });
   window.addEventListener('DOMContentLoaded', installCaseManagement, { once: true });
 })();

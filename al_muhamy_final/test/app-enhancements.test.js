@@ -68,6 +68,18 @@ test('archives cases without losing their records and restores the active select
   assert.equal('archivedAt' in database.cases[0], false);
 });
 
+test('stores and removes drafts without accepting empty or duplicate drafts', () => {
+  const { api } = loadEnhancements();
+  const caseFile = { drafts: [] };
+  const draft = { id: 'draft-1', title: 'شكوى', text: 'نص المسودة' };
+  assert.equal(api.storeDraft(caseFile, draft), true);
+  assert.equal(api.storeDraft(caseFile, draft), false);
+  assert.equal(api.storeDraft(caseFile, { id: 'empty', text: '  ' }), false);
+  assert.equal(api.removeDraft(caseFile, 'missing'), false);
+  assert.equal(api.removeDraft(caseFile, 'draft-1'), true);
+  assert.deepEqual(Array.from(caseFile.drafts), []);
+});
+
 test('preserves invalid local data for recovery and removes it from the active database key', () => {
   const { values, alerts } = loadEnhancements({ ym_criminal_v1: '{bad json' });
   assert.equal(values.has('ym_criminal_v1'), false);
