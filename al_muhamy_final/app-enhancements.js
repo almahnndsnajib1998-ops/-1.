@@ -137,6 +137,76 @@
       window.render();
     };
 
+    function ensureRecordIds(current) {
+      let changed = false;
+      for (const key of ['intake', 'facts', 'parties', 'evidence', 'law', 'actions', 'drafts']) {
+        for (const record of current[key] || []) {
+          if (record.id) continue;
+          record.id = globalThis.crypto?.randomUUID?.() || `record-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          changed = true;
+        }
+      }
+      if (changed) window.save();
+    }
+
+    function enhanceAssociationFields() {
+      const current = window.active();
+      if (!current) return;
+      const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[character]);
+      const factForm = document.getElementById('factform');
+      if (factForm) {
+        let partySelect = factForm.querySelector('[name="partyId"]');
+        if (!partySelect) {
+          const field = document.createElement('div');
+          field.className = 'field';
+          field.innerHTML = '<label>ربط الفعل بطرف مسجل</label><select name="partyId"></select>';
+          factForm.querySelector('[name="actor"]').parentElement.after(field);
+          partySelect = field.querySelector('select');
+        }
+        partySelect.innerHTML = '<option value="">غير مربوط / لم يسجل الطرف</option>' +
+          current.parties.map((party) => `<option value="${safe(party.id)}">${safe(party.name || 'طرف دون اسم')} — ${safe(party.role || '')}</option>`).join('');
+      }
+
+      const evidenceForm = document.getElementById('evform');
+      if (evidenceForm) {
+        let factSelect = evidenceForm.querySelector('[name="factId"]');
+        if (!factSelect) {
+          const field = document.createElement('div');
+          field.className = 'field full';
+          field.innerHTML = '<label>الفعل المحدد المرتبط بهذا الدليل</label><select name="factId"></select>';
+          evidenceForm.querySelector('[name="target"]').parentElement.after(field);
+          factSelect = field.querySelector('select');
+        }
+        factSelect.innerHTML = '<option value="">غير مربوط / لم يسجل الفعل</option>' +
+          current.facts.map((fact) => `<option value="${safe(fact.id)}">${safe(fact.title || 'فعل دون عنوان')}</option>`).join('');
+
+        const cards = [...document.querySelectorAll('#app .section.list > .card')];
+        current.evidence.forEach((item, index) => {
+          const fact = current.facts.find((entry) => entry.id === item.factId);
+          const card = cards[index];
+          if (!card || card.querySelector('[data-fact-link]')) return;
+          const link = document.createElement('p');
+          link.className = 'muted';
+          link.dataset.factLink = 'true';
+          link.textContent = fact
+            ? `الفعل المرتبط: ${fact.title || 'دون عنوان'}`
+            : 'لا يوجد ربط صريح بفعل مسجل.';
+          card.insertBefore(link, card.querySelector('button'));
+        });
+      }
+
+      for (const form of document.querySelectorAll('#app form:not(#newcase)')) {
+        if (form.querySelector('[name="id"]')) continue;
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = 'id';
+        hidden.value = globalThis.crypto?.randomUUID?.() || `record-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        form.append(hidden);
+      }
+    }
+
     function editDialog() {
       let dialog = document.getElementById('case-edit-dialog');
       if (dialog) return dialog;
@@ -270,10 +340,13 @@
 
     window.render = function () {
       originalRender();
+      const current = window.active();
+      if (current) ensureRecordIds(current);
       if (!db.cases.some((item) => item.id === db.active && !item.archivedAt)) {
         db.active = db.cases.find((item) => !item.archivedAt)?.id || null;
       }
       enhanceCasesPage();
+      enhanceAssociationFields();
       renderAnalysisPage();
     };
 

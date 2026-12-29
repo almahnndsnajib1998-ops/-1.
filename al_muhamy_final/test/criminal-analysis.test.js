@@ -45,11 +45,29 @@ test('flags completed procedure without proof and inconsistent execution status'
   assert.ok(result.findings.some((item) => item.code === 'ACTION_EXECUTION_STATUS_REVIEW' && item.entityId === 'a2'));
 });
 
+test('requires explicit valid fact, party, and evidence relationships', () => {
+  const missing = analyzeCase({
+    facts: [{ id: 'f1', title: 'نفس العنوان', actor: 'شخص' }],
+    evidence: [{ id: 'e1', name: 'نفس العنوان', target: 'نفس العنوان' }]
+  });
+  assert.ok(missing.findings.some((item) => item.code === 'FACT_PARTY_LINK_MISSING'));
+  assert.ok(missing.findings.some((item) => item.code === 'FACT_EVIDENCE_LINK_MISSING'));
+  assert.ok(missing.findings.some((item) => item.code === 'EVIDENCE_FACT_LINK_MISSING'));
+
+  const invalid = analyzeCase({
+    facts: [{ id: 'f1', title: 'فعل', actor: 'شخص', partyId: 'missing-party' }],
+    parties: [],
+    evidence: [{ id: 'e1', name: 'دليل', factId: 'missing-fact' }]
+  });
+  assert.ok(invalid.findings.some((item) => item.code === 'FACT_PARTY_LINK_INVALID'));
+  assert.ok(invalid.findings.some((item) => item.code === 'EVIDENCE_FACT_LINK_INVALID'));
+});
+
 test('returns no completeness findings for a complete record without claiming legal sufficiency', () => {
   const result = analyzeCase({
-    facts: [{ id: 'f', title: 'فعل', act: 'وصف', actor: 'شخص', date: '2026-01-01', source: 'محضر', result: 'أثر' }],
+    facts: [{ id: 'f', title: 'فعل', act: 'وصف', actor: 'شخص', partyId: 'p', date: '2026-01-01', source: 'محضر', result: 'أثر' }],
     parties: [{ id: 'p', name: 'شخص', act: 'فعل', proof: 'دليل', counter: 'احتمال مقابل' }],
-    evidence: [{ id: 'e', name: 'دليل', source: 'مصدر', target: 'فعل', integrity: 'سليم', supports: 'وجه دلالة', challenge: 'حدود' }],
+    evidence: [{ id: 'e', name: 'دليل', factId: 'f', source: 'مصدر', target: 'فعل', integrity: 'سليم', supports: 'وجه دلالة', challenge: 'حدود' }],
     actions: []
   });
 

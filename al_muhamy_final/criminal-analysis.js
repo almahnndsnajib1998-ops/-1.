@@ -26,6 +26,12 @@
       if (!text(fact.actor)) {
         add('FACT_ACTOR_MISSING', 'high', 'fact', id, `${label}: الفاعل غير محدد`,
           'حقل الشخص المنسوب إليه فارغ؛ لا يمكن استنتاج الفاعل من الحضور أو القرابة.', 'حدّد الشخص المنسوب أو صرّح بأن الفاعل مجهول.');
+      } else if (!text(fact.partyId)) {
+        add('FACT_PARTY_LINK_MISSING', 'medium', 'fact', id, `${label}: لا يوجد ربط منظم بالطرف`,
+          'اسم الشخص مدون كنص، لكن الفعل غير مرتبط بمعرف طرف مسجل.', 'اربط الفعل بالطرف المحدد أو اترك الإسناد غير محسوم مع بيان السبب.');
+      } else if (!parties.some((party) => party.id === fact.partyId)) {
+        add('FACT_PARTY_LINK_INVALID', 'high', 'fact', id, `${label}: الطرف المرتبط غير موجود`,
+          'معرف الطرف في سجل الفعل لا يطابق طرفاً مسجلاً في القضية.', 'راجع سجل الطرف وأصلح الرابط أو أعده إلى غير محدد.');
       }
       if (!text(fact.date)) {
         add('FACT_DATE_MISSING', 'medium', 'fact', id, `${label}: التاريخ غير محدد`,
@@ -38,6 +44,10 @@
       if (!text(fact.result)) {
         add('FACT_RESULT_MISSING', 'medium', 'fact', id, `${label}: النتيجة أو الأثر غير موضح`,
           'حقل النتيجة أو الأثر فارغ؛ لا يفترض التحليل تحقق نتيجة.', 'سجّل الأثر المدعى أو اذكر صراحة عدم ثبوت نتيجة.');
+      }
+      if (!evidence.some((item) => item.factId === fact.id)) {
+        add('FACT_EVIDENCE_LINK_MISSING', 'medium', 'fact', id, `${label}: لا يوجد دليل مرتبط صراحة`,
+          'لا يوجد سجل دليل يحمل معرف هذا الفعل؛ لا يعني ذلك عدم وجود دليل خارج النظام.', 'اربط دليلاً مفهرساً أو سجل أن الدليل لم يقدم/لم يحدد بعد.');
       }
     });
 
@@ -72,6 +82,13 @@
           add(code, field === 'source' || field === 'target' ? 'high' : 'medium', 'evidence', id,
             `${label}: ${caption}`, `حقل «${field}» فارغ.`, step);
         }
+      }
+      if (!text(item.factId)) {
+        add('EVIDENCE_FACT_LINK_MISSING', 'medium', 'evidence', id, `${label}: الدليل غير مربوط بفعل`,
+          'لم يُحدد معرف فعل مرتبط بالدليل؛ لا يستنتج النظام العلاقة من تشابه النصوص.', 'اربط الدليل بالفعل المستهدف أو اتركه غير مربوط ووضح نطاقه.');
+      } else if (!facts.some((fact) => fact.id === item.factId)) {
+        add('EVIDENCE_FACT_LINK_INVALID', 'high', 'evidence', id, `${label}: الفعل المرتبط غير موجود`,
+          'معرف الفعل في بطاقة الدليل لا يطابق فعلاً مسجلاً في القضية.', 'راجع سجل الفعل وأصلح الرابط أو أعده إلى غير محدد.');
       }
     });
 
